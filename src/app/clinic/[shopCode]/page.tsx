@@ -20,6 +20,7 @@ async function ClinicContent({ params }: PageProps) {
 
   return <ClinicLanding shop={shop} />;
 }
+// d
 
 export default function ClinicPage({ params }: PageProps) {
   return (
