@@ -1,7 +1,6 @@
-
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Image from "next/image";
 import {
   HeartPulse,
@@ -16,9 +15,15 @@ import {
   ShieldCheck,
   CheckCircle2,
   Activity,
+  ArrowLeft,
 } from "lucide-react";
-
+import {
+  getDoctorsByShopId,
+  type DoctorShop,
+} from "@/services/doctor-shop.service";
 import type { MedicalShop } from "../../types/shop";
+import { createAppointment } from "@/services/appointment.service";
+
 
 interface ClinicLandingProps {
   shop: MedicalShop;
@@ -52,6 +57,37 @@ export default function ClinicLanding({ shop }: ClinicLandingProps) {
   const [modalType, setModalType] = useState<ModalType>(null);
   const [submitted, setSubmitted] = useState(false);
 
+  const [doctors, setDoctors] = useState<DoctorShop[]>([]);
+  const [loadingDoctors, setLoadingDoctors] = useState(true);
+  const [doctorError, setDoctorError] = useState("");
+
+  const [doctorScroll, setDoctorScroll] = useState<HTMLDivElement | null>(null);
+
+function scrollDoctors(direction: "left" | "right") {
+  if (!doctorScroll) return;
+
+  doctorScroll.scrollBy({
+    left: direction === "right" ? 350 : -350,
+    behavior: "smooth",
+  });
+}
+
+  useEffect(() => {
+    async function fetchDoctors() {
+      try {
+        const result = await getDoctorsByShopId(shop.id);
+        setDoctors(result.data);
+      } catch (error) {
+        console.log("Doctor API Error:", error);
+        setDoctorError("Failed to load doctors.");
+      } finally {
+        setLoadingDoctors(false);
+      }
+    }
+
+    fetchDoctors();
+  }, [shop.id]);
+
   function openModal(type: Exclude<ModalType, null>) {
     console.log("Opening modal:", type);
     setSubmitted(false);
@@ -64,41 +100,52 @@ export default function ClinicLanding({ shop }: ClinicLandingProps) {
     setSubmitted(false);
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     const formData = new FormData(event.currentTarget);
     const values = Object.fromEntries(formData.entries());
 
-    if (modalType === "booking") {
-      const bookingData = {
-        shopId: shop.id,
-        shopCode: shop.shopCode,
-        shopName: shop.name,
-        patient: {
-          name: values.patientName,
+    try {
+      if (modalType === "booking") {
+        const appointmentData = {
+          // patientId: String(values.patientId),
+          patientId: "1be6a664-852f-4179-a542-48db7677d640",
+
+
+          doctorShopId: String(values.doctorShopId),
+          appointmentAt: new Date(
+            String(values.appointmentAt)
+          ).toISOString(),
+          age: Number(values.age),
+          reason: String(values.reason),
+        };
+
+        const result = await createAppointment(appointmentData);
+
+        console.log("APPOINTMENT CREATED:", result);
+      }
+
+      if (modalType === "check") {
+        const appointmentData = {
+          shopId: shop.id,
+          shopCode: shop.shopCode,
+          bookingReference: values.bookingReference,
           mobile: values.mobile,
-          preferredDate: values.preferredDate,
-        },
-        requestedAt: new Date().toISOString(),
-      };
+        };
 
-      console.log("BOOK APPOINTMENT:", bookingData);
+        console.log("CHECK APPOINTMENT:", appointmentData);
+      }
+
+      setSubmitted(true);
+    } catch (error) {
+      console.error("Appointment Error:", error);
+      alert(
+        error instanceof Error
+          ? error.message
+          : "Failed to create appointment"
+      );
     }
-
-    if (modalType === "check") {
-      const appointmentData = {
-        shopId: shop.id,
-        shopCode: shop.shopCode,
-        bookingReference: values.bookingReference,
-        mobile: values.mobile,
-        requestedAt: new Date().toISOString(),
-      };
-
-      console.log("CHECK APPOINTMENT:", appointmentData);
-    }
-
-    setSubmitted(true);
   }
 
   return (
@@ -245,29 +292,111 @@ export default function ClinicLanding({ shop }: ClinicLandingProps) {
             </span>
             <div>
               <p className="text-[10px] text-slate-400">Appointments</p>
-              <p className="text-xs font-bold">Contact clinic to book</p>
+              <p className="text-xs font-bold">Contact clinic or Online to book</p>
             </div>
           </div>
         </section>
 
         {/* DOCTORS */}
-        <section id="doctors" className="mt-14">
-          <span className="text-[10px] font-extrabold tracking-widest text-blue-600">
-            OUR DOCTORS
-          </span>
 
-          <h2 className="mt-2 text-2xl font-semibold tracking-tight">
-            Healthcare professionals
-          </h2>
+        {/* DOCTORS */}
+     
+<section id="doctors" className="mt-14">
+  <div className="flex items-end justify-between">
+    <div>
+      <span className="text-[10px] font-extrabold tracking-widest text-blue-600">
+        OUR DOCTORS
+      </span>
 
-          <p className="mt-2 text-xs text-slate-500">
-            Meet the healthcare professionals at this clinic.
+      <h2 className="mt-2 text-2xl font-semibold tracking-tight">
+        Healthcare professionals
+      </h2>
+
+      <p className="mt-2 text-xs text-slate-500">
+        Meet the healthcare professionals at this clinic.
+      </p>
+    </div>
+
+    {/* Navigation buttons */}
+    {!loadingDoctors && !doctorError && doctors.length > 3 && (
+      <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={() => scrollDoctors("left")}
+          className="grid h-9 w-9 place-items-center rounded-full border border-slate-200 bg-white text-slate-600 transition hover:bg-blue-50 hover:text-blue-600"
+          aria-label="Previous doctors"
+        >
+          <ArrowLeft size={18} />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => scrollDoctors("right")}
+          className="grid h-9 w-9 place-items-center rounded-full border border-slate-200 bg-white text-slate-600 transition hover:bg-blue-50 hover:text-blue-600"
+          aria-label="Next doctors"
+        >
+          <ArrowRight size={18} />
+        </button>
+      </div>
+    )}
+  </div>
+
+  {/* Loading */}
+  {loadingDoctors ? (
+    <div className="mt-5 rounded-xl bg-white p-6 text-center text-sm text-slate-500">
+      Loading doctors...
+    </div>
+  ) : doctorError ? (
+    <div className="mt-5 rounded-xl bg-white p-6 text-center text-sm text-red-500">
+      {doctorError}
+    </div>
+  ) : doctors.length === 0 ? (
+    <div className="mt-5 rounded-xl border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">
+      No doctors available at this clinic.
+    </div>
+  ) : (
+    <div
+      ref={setDoctorScroll}
+      className="mt-5 grid grid-flow-col auto-cols-[100%] gap-4 overflow-x-auto scroll-smooth pb-3 sm:auto-cols-[calc((100%-1rem)/2)] lg:auto-cols-[calc((100%-2rem)/3)]"
+      style={{ scrollbarWidth: "none" }}
+    >
+      {doctors.map((item) => (
+        <article
+          key={item.id}
+          className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+        >
+          <div className="grid h-11 w-11 place-items-center rounded-full bg-blue-50 text-blue-600">
+            <UsersRound size={21} />
+          </div>
+
+          <h3 className="mt-4 text-base font-bold">
+            {item.doctor.name}
+          </h3>
+
+          <p className="mt-1 text-sm text-blue-600">
+            {item.doctor.specialization}
           </p>
 
-          <div className="mt-5 rounded-xl border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">
-            Doctor information will be available soon.
+          <p className="mt-2 text-xs text-slate-500">
+            {item.doctor.qualification}
+          </p>
+
+          <p className="mt-1 text-xs text-slate-500">
+            Experience: {item.doctor.experience} years
+          </p>
+
+          <div className="mt-4 border-t border-slate-100 pt-3">
+            <p className="text-sm font-bold">
+              Consultation Fee: ₹{item.consultationFee}
+            </p>
           </div>
-        </section>
+        </article>
+      ))}
+    </div>
+  )}
+</section>
+
+
 
         {/* BENEFITS */}
         <section id="benefits" className="mt-14">
@@ -360,7 +489,7 @@ export default function ClinicLanding({ shop }: ClinicLandingProps) {
               type="button"
               onClick={closeModal}
               aria-label="Close modal"
-              className="absolute right-4 top-4 grid h-9 w-9 place-items-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50"
+              className="absolute right-4 cursor-pointer top-4 grid h-9 w-9 place-items-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50"
             >
               <X size={17} />
             </button>
@@ -374,16 +503,16 @@ export default function ClinicLanding({ shop }: ClinicLandingProps) {
                 </h2>
 
                 <p className="mt-2 text-sm text-slate-500">
-                  Check your browser console for submitted data.
+                  Check your mobile you will be receiving the booking number soon.
                 </p>
 
-                <button
+                {/* <button
                   type="button"
                   onClick={closeModal}
                   className="mt-5 rounded-lg bg-blue-600 px-5 py-3 text-xs font-bold text-white hover:bg-blue-700"
                 >
                   Done
-                </button>
+                </button> */}
               </div>
             ) : (
               <>
@@ -406,10 +535,11 @@ export default function ClinicLanding({ shop }: ClinicLandingProps) {
                 <form
                   key={modalType}
                   onSubmit={handleSubmit}
-                  className="mt-6 grid gap-4"
+                  className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2"
                 >
                   {modalType === "booking" ? (
                     <>
+                      {/* Patient Name */}
                       <label className="grid gap-2 text-xs font-semibold">
                         Patient name
                         <input
@@ -423,6 +553,7 @@ export default function ClinicLanding({ shop }: ClinicLandingProps) {
                         />
                       </label>
 
+                      {/* Mobile */}
                       <label className="grid gap-2 text-xs font-semibold">
                         Mobile number
                         <input
@@ -431,26 +562,70 @@ export default function ClinicLanding({ shop }: ClinicLandingProps) {
                           required
                           pattern="[0-9]{10}"
                           maxLength={10}
-                          autoComplete="tel"
                           placeholder="10-digit mobile number"
                           className={inputClass}
                         />
                       </label>
 
+                      {/* Doctor */}
                       <label className="grid gap-2 text-xs font-semibold">
-                        Preferred date
-                        <input
-                          name="preferredDate"
-                          type="date"
+                        Select doctor
+                        <select
+                          name="doctorShopId"
                           required
-                          min={new Date().toLocaleDateString("en-CA")}
+                          defaultValue=""
                           className={inputClass}
+                        >
+                          <option value="" disabled>Choose a doctor</option>
+                          {doctors.map((item) => (
+                            <option key={item.id} value={item.id}>
+                              {item.doctor.name} - {item.doctor.specialization}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      {/* Age */}
+                      <label className="grid gap-2 text-xs font-semibold">
+                        Patient age
+                        <input
+                          name="age"
+                          type="number"
+                          required
+                          min={1}
+                          max={120}
+                          placeholder="Enter patient age"
+                          className={inputClass}
+                        />
+                      </label>
+
+                      {/* Appointment Date */}
+                      <label className="grid gap-2 text-xs font-semibold sm:col-span-2">
+                        Appointment date and time
+                        <input
+                          name="appointmentAt"
+                          type="datetime-local"
+                          required
+                          min={new Date().toISOString().slice(0, 16)}
+                          className={inputClass}
+                        />
+                      </label>
+
+                      {/* Reason */}
+                      <label className="grid gap-2 text-xs font-semibold sm:col-span-2">
+                        Reason for appointment
+                        <textarea
+                          name="reason"
+                          required
+                          rows={2}
+                          placeholder="Describe your health concern"
+                          className="w-full rounded-lg border border-slate-200 p-3 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                         />
                       </label>
                     </>
                   ) : (
                     <>
-                      <label className="grid gap-2 text-xs font-semibold">
+                      <label className="grid gap-2 text-xs font-semibold sm:col-span-2">
                         Booking reference
                         <input
                           name="bookingReference"
@@ -461,7 +636,7 @@ export default function ClinicLanding({ shop }: ClinicLandingProps) {
                         />
                       </label>
 
-                      <label className="grid gap-2 text-xs font-semibold">
+                      <label className="grid gap-2 text-xs font-semibold sm:col-span-2">
                         Registered mobile number
                         <input
                           name="mobile"
@@ -469,7 +644,6 @@ export default function ClinicLanding({ shop }: ClinicLandingProps) {
                           required
                           pattern="[0-9]{10}"
                           maxLength={10}
-                          autoComplete="tel"
                           placeholder="10-digit mobile number"
                           className={inputClass}
                         />
@@ -479,7 +653,7 @@ export default function ClinicLanding({ shop }: ClinicLandingProps) {
 
                   <button
                     type="submit"
-                    className="mt-2 inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-blue-600 text-xs font-bold text-white hover:bg-blue-700"
+                    className="mt-2 inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-blue-600 text-xs font-bold text-white hover:bg-blue-700 sm:col-span-2"
                   >
                     {modalType === "booking"
                       ? "Submit appointment request"
